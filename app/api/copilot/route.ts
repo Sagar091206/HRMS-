@@ -1,0 +1,12 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+const requestSchema=z.object({question:z.string().trim().min(2).max(600)});
+const knowledge=[
+  {terms:["burnout","wellbeing","well-being","overwork"],answer:"NexusHR identifies burnout using workload, overtime, leave gaps, meeting sentiment, and engagement signals. Each result explains its confidence, contributing factors, business impact, recommended action, and expected improvement."},
+  {terms:["attrition","resign","retention","leave company"],answer:"Attrition risk combines engagement, compensation position, manager changes, workload, internal mobility, and sentiment. Review the People or Workforce Health workspace for an explainable risk assessment and intervention plan."},
+  {terms:["talent","recruit","resume","candidate","hiring"],answer:"Talent Acquisition manages open roles, candidate scorecards, structured resume ranking, interview evidence, and offer risk. Nexus AI prioritizes candidates against the job requirements and always shows the matching evidence."},
+  {terms:["project","atlas","delivery","deadline"],answer:"Project intelligence links delivery health to team capacity, dependencies, meeting signals, and work-in-progress. In the demo, Project Atlas has elevated risk; rebalancing two developers is estimated to reduce that risk by 28%."},
+  {terms:["report","export","pdf","excel"],answer:"Use the command center’s report actions to create executive-ready summaries. Exports should be role-protected and audit logged in production."},
+  {terms:["people","employee","directory","team"],answer:"The People workspace is connected to MySQL. You can add employees, inspect department, role, engagement, and risk data, and the command center refreshes from the same data source."}
+];
+export async function POST(request:Request){try{const {question}=requestSchema.parse(await request.json());const normalized=question.toLowerCase();const hit=knowledge.find(x=>x.terms.some(t=>normalized.includes(t)));return NextResponse.json({answer:hit?.answer||"NexusHR AI can help with people analytics, talent acquisition, burnout, attrition, projects, skills, meetings, learning, and executive reporting. Ask a specific workforce question and I’ll explain the prediction, evidence, impact, and next action.",confidence:hit?91:78,scope:"NexusHR product knowledge"})}catch{return NextResponse.json({error:"Please ask a short question about NexusHR AI."},{status:400})}}

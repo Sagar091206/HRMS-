@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server";
+import { randomUUID } from "crypto";
+import { z } from "zod";
+import { getDb } from "@/lib/db";
+
+const resources={
+  notifications:{table:"notifications",key:"id",fields:["category","title","body","severity","is_read"]},
+  jobs:{table:"job_openings",key:"id",fields:["title","department","hiring_manager","status","priority","candidate_count"]},
+  candidates:{table:"candidates",key:"id",fields:["job_id","name","email","stage","match_score"]},
+  settings:{table:"workspace_settings",fields:["setting_key","setting_value","updated_by"],key:"setting_key"},
+  profiles:{table:"user_profiles",key:"id",fields:["display_name","role_name","digest_frequency","alert_threshold"]}
+} as const;
+type Resource=keyof typeof resources;
+const requestShape=z.record(z.string(),z.unknown());
+function resourceFor(value:string):Resource|null{return value in resources?value as Resource:null;}
+export const runtime="nodejs";
+export async function GET(_:Request,{params}:{params:Promise<{resource:string}>}){try{const key=resourceFor((await params).resource);if(!key)return NextResponse.json({error:"Unknown resource"},{status:404});const db=await getDb();const config=resources[key];const [rows]=await db.query(`SELECT * FROM \`nexushr_ai\`.\`${config.table}\` ORDER BY ${key==="settings"?"updated_at":"created_at"} DESC`);return NextResponse.json(rows)}catch(error){return NextResponse.json({error:(error as Error).message},{status:503})}}
+export async function POST(request:Request,{params}:{params:Promise<{resource:string}>}){try{const key=resourceFor((await params).resource);if(!key)return NextResponse.json({error:"Unknown resource"},{status:404});const body=requestShape.parse(await request.json());const config=resources[key];const fields=config.fields.filter(x=>body[x]!==undefined);if(!fields.length)return NextResponse.json({error:"No valid values supplied"},{status:400});const id=randomUUID();const primary=config.key||"id";const values=fields.map(x=>x==="setting_value"?JSON.stringify(body[x]):body[x]);const columns=primary==="id"?["id",...fields]:fields;const paramsValues=primary==="id"?[id,...values]:values;const placeholders=columns.map(()=>"?").join(",");const db=await getDb();await db.query(`INSERT INTO \`nexushr_ai\`.\`${config.table}\` (${columns.join(",")}) VALUES (${placeholders})`,paramsValues);await db.query("INSERT INTO `nexushr_ai`.audit_logs (id,actor,action_name,entity_type,entity_id,payload) VALUES (?,?,?,?,?,?)",[randomUUID(),"Sagar Kewat",`${key}.created`,key,primary==="id"?id:null,JSON.stringify(body)]);return NextResponse.json({id,...body},{status:201})}catch(error){return NextResponse.json({error:(error as Error).message},{status:400})}}
+export async function PATCH(request:Request,{params}:{params:Promise<{resource:string}>}){try{const key=resourceFor((await params).resource);if(!key)return NextResponse.json({error:"Unknown resource"},{status:404});const body=requestShape.parse(await request.json());const config=resources[key];const id=String(body.id||body.setting_key||"");const fields=config.fields.filter(x=>x!=="setting_key"&&body[x]!==undefined);if(!id||!fields.length)return NextResponse.json({error:"An id and updated values are required"},{status:400});const set=fields.map(x=>`\`${x}\`=?`).join(",");const values=fields.map(x=>x==="setting_value"?JSON.stringify(body[x]):body[x]);const db=await getDb();const pk=config.key||"id";await db.query(`UPDATE \`nexushr_ai\`.\`${config.table}\` SET ${set} WHERE \`${pk}\`=?`,[...values,id]);await db.query("INSERT INTO `nexushr_ai`.audit_logs (id,actor,action_name,entity_type,entity_id,payload) VALUES (?,?,?,?,?,?)",[randomUUID(),"Sagar Kewat",`${key}.updated`,key,id,JSON.stringify(body)]);return NextResponse.json({ok:true})}catch(error){return NextResponse.json({error:(error as Error).message},{status:400})}}

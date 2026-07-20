@@ -1,0 +1,2 @@
+import { NextResponse } from "next/server"; import { cookies } from "next/headers"; import { clearSessionCookie,hashToken } from "@/lib/auth"; import { getDb } from "@/lib/db"; export const runtime="nodejs";
+export async function POST(){const token=(await cookies()).get("nexushr_session")?.value;if(token){const db=await getDb();await db.query("DELETE FROM `nexushr_ai`.sessions WHERE token_hash=?",[hashToken(token)])}const response=NextResponse.json({ok:true});const cookie=clearSessionCookie();response.cookies.set(cookie.name,cookie.value,cookie.options);return response}

@@ -1,0 +1,2 @@
+import { NextResponse } from "next/server"; import { getDb } from "@/lib/db"; export const runtime="nodejs";
+export async function GET(){try{const db=await getDb();const [rows]=await db.query("SELECT id,title,prediction,confidence,reasons AS reasonsJson,business_impact AS businessImpact,recommended_actions AS actionsJson,expected_improvement AS expectedImprovement,status FROM `nexushr_ai`.ai_insights ORDER BY created_at DESC");return NextResponse.json(rows)}catch(error){return NextResponse.json({error:(error as Error).message},{status:503})}}
